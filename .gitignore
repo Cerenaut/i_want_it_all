@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Experiment data and outputs (not tracked)
+data/
+runs_ss/
+*.stdout
+experiments/**/*.log
+paper/figures/*.pdf
+paper/tables/*.tex
