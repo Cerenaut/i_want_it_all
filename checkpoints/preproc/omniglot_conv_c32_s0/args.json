@@ -1,0 +1,12 @@
+{
+ "root": "data/omniglot",
+ "channels": 32,
+ "width": 64,
+ "epochs": 60,
+ "batch": 128,
+ "lr": 0.001,
+ "val_per_class": 4,
+ "seed": 0,
+ "threads": 4,
+ "out": "runs_ss/preproc/omniglot_conv_c32_s0"
+}

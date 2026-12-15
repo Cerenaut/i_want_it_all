@@ -1,0 +1,1 @@
+runs_ss/cifar/transfer_probe_all single_stream.transfer_probe

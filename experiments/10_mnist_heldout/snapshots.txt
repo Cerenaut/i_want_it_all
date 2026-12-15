@@ -1,0 +1,4 @@
+checkpoints/heldout_snapshot_s0 single_stream.stm_frozen snapshot --eval-split test --match-val-shots --threads 6
+checkpoints/heldout_snapshot_s1 single_stream.stm_frozen snapshot --eval-split test --match-val-shots --seed 1 --data-seed 0 --threads 4
+checkpoints/heldout_snapshot_s2 single_stream.stm_frozen snapshot --eval-split test --match-val-shots --seed 2 --data-seed 0 --threads 4
+checkpoints/heldout_snapshot_s3 single_stream.stm_frozen snapshot --eval-split test --match-val-shots --seed 3 --data-seed 0

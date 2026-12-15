@@ -1,0 +1,2 @@
+checkpoints/preproc/omniglot_conv_c32_s0 single_stream.preprocessor --epochs 60
+checkpoints/preproc/tinyimagenet_conv_c32_s0 single_stream.preprocessor --dataset tiny_imagenet
