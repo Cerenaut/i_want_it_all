@@ -11,6 +11,11 @@ from style import plt
 R = "runs_ss/mnist_clustered_single_stream/plasticity"
 FIX = "cbp5e-3nf_wd1e-2"
 RUNS = {  # key -> {c: [per-seed list of parts]}
+    # the fix ladder (Dave 17 Dec 2026): no fix (plast3); continual backprop only, at its best rate alone (1e-3, with
+    # the bias fold; plast4: the fix's own rate without weight decay ran at c 128 s0 only); the fix (below)
+    "ltms_nofix": {c: [[f"plast3/ltm_c{c}_s{s}"] for s in (0, 1)] for c in (512, 128)},
+    "ltms_cb": {c: [[f"plast4/ltm_cbp1e-3_c{c}_s{s}"] for s in (0, 1)] for c in (512, 128)},
+    "er_nofix": {c: [[f"plast3/er_c{c}_s{s}"] for s in (0, 1)] for c in (512, 128)},
     "ltms": {512: [[f"plast6/ltm_{FIX}_c512_s0"], [f"plast6/ltm_{FIX}_c512_s1"]], 128: [[f"plast5/ltm_{FIX}_c128_s0"], [f"plast6/ltm_{FIX}_c128_s1"]]},
     "er": {512: [[f"plast6/er_{FIX}_c512_s0"], [f"plast6/er_{FIX}_c512_s1"]], 128: [[f"plast5/er_{FIX}_c128_s0"], [f"plast6/er_{FIX}_c128_s1"]]},
     "knn_kept": {512: [["plast11/knn_keep_c512_s0"], ["plast11/knn_keep_c512_s1"]], 128: [["plast7/knn_keep_c128_s0"], ["plast7/knn_keep_c128_s1"]]},
@@ -43,7 +48,8 @@ if __name__ == "__main__":
             last = min(max(r) for r in S)
             if last >= 499:
                 vals[c][k] = {"late": float(np.mean([np.mean([r[t] for t in range(101, 500)]) for r in S])),
-                              "first": float(np.mean([np.mean([r[t] for t in range(1, 51)]) for r in S]))}
+                              "first": float(np.mean([np.mean([r[t] for t in range(1, 51)]) for r in S])),
+                              "end": float(np.mean([np.mean([r[t] for t in range(450, 500)]) for r in S]))}
             else:  # stopped after collapsing
                 vals[c][k] = {"late": None, "first": float(np.mean([np.mean([r[t] for t in range(1, min(51, last + 1))]) for r in S])),
                               "stopped": last}
@@ -58,26 +64,37 @@ if __name__ == "__main__":
         curves[c]["rlstm"] = (np.array(CHECKS), np.mean([[check("rl", c, s, t) for t in CHECKS] for s in (0, 1)], 0))
         curves[c]["ltms_checks"] = (np.array(CHECKS), np.mean([[check("ltm", c, s, t) for t in CHECKS] for s in (0, 1)], 0))
     # table
-    L = [r"\begin{tabular}{lrrrr}", r"\toprule",
-         r"& \multicolumn{2}{c}{$c = 512$} & \multicolumn{2}{c}{$c = 128$} \\ \cmidrule(lr){2-3}\cmidrule(lr){4-5}",
-         r"Model & tasks 1--50 & tasks 101--500 & tasks 1--50 & tasks 101--500 \\", r"\midrule"]
-    for k in ("ltms", "er", "knn_kept", "fly_kept", "sdmlp_kept"):
+    L = [r"\begin{tabular}{lrrrrrr}", r"\toprule",
+         r"& \multicolumn{3}{c}{$c = 512$} & \multicolumn{3}{c}{$c = 128$} \\ \cmidrule(lr){2-4}\cmidrule(lr){5-7}",
+         r"Model & 1--50 & 101--500 & 451--500 & 1--50 & 101--500 & 451--500 \\", r"\midrule"]
+    for k in ("ltms_nofix", "ltms_cb", "ltms", "er_nofix", "er", "knn_kept", "fly_kept", "sdmlp_kept"):
         cells = []
         for c in (512, 128):
             v = vals[c][k]
-            cells += [f"{v['first']:.2f}", f"{v['late']:.2f}" if v["late"] is not None else r"collapsed (task %d)" % v["stopped"]]
+            if v["late"] is not None:
+                cells += [f"{v['first']:.2f}", f"{v['late']:.2f}", f"{v['end']:.2f}"]
+            else:
+                cells += [f"{v['first']:.2f}", r"\multicolumn{2}{c}{collapsed (task %d)}" % v["stopped"]]
         L.append(style.MODELS[k][0] + " & " + " & ".join(cells) + r" \\")
+        if k in ("ltms", "er"):
+            L.append(r"\addlinespace")
+    # the RL-STM checks: one task each, resumed from the fixed LTM+S's snapshots, against LTM+S on the same task; one
+    # column per check task, to show there is no downward trend (Dave 17 Dec 2026)
     L.append(r"\midrule")
-    L.append(r"\multicolumn{5}{l}{\emph{Checks on single tasks 99, 199, \dots, 499, from the same LTM snapshots}} \\")
-    L.append("RL-STM & \\multicolumn{2}{c}{%.2f} & \\multicolumn{2}{c}{%.2f} \\\\" % (vals[512]["rlstm"]["checks"], vals[128]["rlstm"]["checks"]))
-    L.append("LTM+S & \\multicolumn{2}{c}{%.2f} & \\multicolumn{2}{c}{%.2f} \\\\" % (vals[512]["rlstm"]["checks_ltm"], vals[128]["rlstm"]["checks_ltm"]))
+    L.append(r"\multicolumn{7}{l}{\emph{Single-task checks from the same \LTMS{} snapshots: end-of-task accuracy at task}} \\")
+    L.append(" & " + " & ".join(str(t) for t in CHECKS) + r" & mean \\")
+    L.append(r"\midrule")
+    for c in (512, 128):
+        for kind, lab in (("rl", "RL-STM"), ("ltm", "LTM+S")):
+            per = [np.mean([check(kind, c, s, t) for s in (0, 1)]) for t in CHECKS]
+            L.append(f"{lab}, $c = {c}$ & " + " & ".join(f"{x:.2f}" for x in per) + f" & {np.mean(per):.2f}" + r" \\")
     L += [r"\bottomrule", r"\end{tabular}"]
     open(f"{H}/../tables/plasticity.tex", "w").write("\n".join(L))
     # figure
     style.setup()
-    fig, axes = plt.subplots(1, 2, figsize=(11, 3.8), sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.4), sharey=True)
     for ax, c in zip(axes, (512, 128)):
-        for k in ("ltms", "er", "knn_kept", "fly_kept", "sdmlp_kept"):
+        for k in ("ltms_nofix", "ltms_cb", "ltms", "er_nofix", "er", "knn_kept", "fly_kept", "sdmlp_kept"):
             T, y = curves[c][k]
             ax.plot(T, y, **{**style.line_kw(k), "marker": None, "lw": 1.3})
         T, y = curves[c]["rlstm"]; ax.plot(T, y, ls="none", **{k2: v for k2, v in style.line_kw("rlstm").items() if k2 not in ("ls", "ms")}, ms=7)
@@ -86,6 +103,6 @@ if __name__ == "__main__":
         ax.set_title(f"$c$ = {c}", loc="left"); ax.set_xlabel("task"); ax.set_ylim(0, 1)
     axes[0].set_ylabel("end-of-task accuracy (10-task mean)")
     h, l = axes[0].get_legend_handles_labels()
-    fig.legend(h, l, loc="lower center", ncol=7, fontsize=7.5)
-    fig.tight_layout(rect=(0, .1, 1, 1)); fig.savefig(f"{H}/plasticity_curves.pdf"); plt.close(fig)
+    fig.legend(h, l, loc="lower center", ncol=5, fontsize=7.5)
+    fig.tight_layout(rect=(0, .16, 1, 1)); fig.savefig(f"{H}/plasticity_curves.pdf"); plt.close(fig)
     print(json.dumps(vals, indent=0)[:1500])

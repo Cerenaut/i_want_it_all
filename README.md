@@ -64,9 +64,9 @@ Main modules in `single_stream/`:
 | `buffers.py` | The novelty-prioritised replay buffer. |
 | `run_stream.py`, `run_tasks.py` | The MNIST harnesses: the four-task and plasticity experiments. |
 | `stm_frozen.py` | The held-out digit experiment and its LTM snapshots. |
-| `run_cifar.py`, `cifar.py` | The CIFAR-100 coarse-pair streams, classification and sparse reward, and their paired metrics. |
+| `run_cifar.py`, `cifar.py` | The CIFAR-100 streams and their paired metrics: coarse-pair classification, sparse reward, and the 3-way task (rewards vs labels: labels on every sample without `--reward-p`, right/wrong feedback with `--reward-p 1 --penalty-p 1`). |
 | `run_cue_delay.py` | The cue-delay experiment, including the ablation. |
-| `preprocessor.py`, `transfer_probe.py` | The frozen convolutional preprocessors, and the linear transfer probe used to choose the CIFAR-100 pairs. |
+| `preprocessor.py`, `transfer_probe.py`, `triple_probe.py` | The frozen convolutional preprocessors, and the linear transfer probes used to choose the CIFAR-100 pairs and triples. |
 | `score.py`, `plot_final.py` | The four-task and held-out-digit metrics. |
 
 ## Setup
@@ -75,7 +75,7 @@ Python 3.12 and a CPU are enough: every experiment was run on CPU, one thread pe
 
     python -m venv .venv && . .venv/bin/activate
     pip install -r requirements.txt
-    PYTHONPATH=. python -m unittest discover -s single_stream/tests -t .     # 163 tests, about a minute
+    PYTHONPATH=. python -m unittest discover -s single_stream/tests -t .     # 168 tests, about a minute
 
 Datasets go in `data/`, the default for every harness; `--data-root` or `--cifar-root` change it:
 
@@ -100,11 +100,13 @@ Run everything from the repository root. Results go under `runs_ss/`, which is n
 | `00_preprocessors` | Retrain the frozen preprocessors (optional; they are in `checkpoints/`) | 2 | roughly an hour |
 | `01_pair_selection` | The linear transfer probe over all 190 CIFAR-100 coarse pairs; rank with `paper/analysis/rank_pairs.py` | 1 | roughly an hour |
 | `10_mnist_heldout` | Held-out digit. `snapshots.txt` recreates the four LTM snapshots (optional; they are in `checkpoints/`). `runs.txt` runs phases 1 and 2, all models, seeds 0-3. | 4 + 104 | minutes to about an hour |
-| `11_mnist_four` | Four tasks: label permutation and dihedral, $c$ = 128 and 512, 11 models, seeds 0-2 | 132 | minutes (heads, LTMs) to about 3 h (RL-STM) |
+| `11_mnist_four` | Four tasks: label permutation and dihedral, $c$ = 128 and 512, 11 models, seeds 0-2 (output `four_v2`: the run that logs Protection over the classes presented in each task, as the paper reports) | 132 | minutes (heads, LTMs) to about 3 h (RL-STM) |
 | `12_mnist_plasticity` | Plasticity over 500 tasks (validation split, seeds 0-1). `runs.txt`: the final runs, the plasticity-fix ablations and the four-task cost check. `rlstm_checks.txt`: the RL-STM's single-task checks, which resume from snapshots saved by the fixed LTM+S runs, so run `runs.txt` first. | 112 + 80 | 3-5 h (500 tasks) |
 | `20_cifar_classification` | Coarse-pair classification on the evaluation pairs 1 v 5 and 4 v 12, seeds 0-2 × $c$ = 64, 256 | 84 | under 1 h; RL-STM about 13 h |
 | `21_cifar_sparse` | Sparse reward: the evaluation pairs and the misleading-transfer pairs (`runs_evaluation_and_misleading.txt`), and the development pair (`runs_development.txt`) | 54 + 12 | under 1 h |
-| `22_cue_delay` | Cue-delay. Every version (v1, v2, v3, final v3c), the untrained control and the ablation, plus the multi-hop test ($w$ = 2, $d$ = 5). $w$ is the window and $d$ the delay. | 78 | about 2-3 h |
+| `21_cifar_sparse/3way` | The 3-way sparse version with penalties, for the appendix on how the rewards-vs-labels experiment came about: the triple probe; the runs; LTM+S fed the RL-STM's rewards (run after the runs it replays); end-of-pretraining confusion; the thinking and penalty-loop traces | 1 + 63 + 18 + 9 + 9 + 8 | under 1 h (RL-STM: 1-2 h) |
+| `22_cue_delay` | Cue-delay. Every version (v1, v2, v3, final v3c), the untrained control and the ablation. $w$ is the window and $d$ the delay. Two hops ($w$ = 2, $d$ = 5): a first round (`v3c_d5`, 16 replays, 3,000 cues) and the reported one (`v3c_d5b`, 32 replays, up to 6,000 cues, stopping at a criterion fixed in advance: policy accuracy at least 0.75 over the last 500 cues) | 81 | about 2-3 h (two hops: up to 8 h) |
+| `23_cifar_rewards_vs_labels` | Rewards vs labels, 3-way: five triples (development 10 v 19 v 7; evaluation 4 v 12 v 18, 1 v 5 v 9, 7 v 8 v 6, 8 v 14 v 7), 7 conditions, seeds 0-2. `selection_probe.txt` and `selection_screen.txt`: how the last two triples were chosen (a probe on the training split, then a screen of measured confusion on the validation split; the screen's rule was relaxed after no candidate met it) | 105 (+ 1 + 24) | 1-4 h (RL-STM) |
 
 Notes on reproduction:
 - **Exactness across machines.** On a given machine, this code reproduces the original runs exactly. Checked on 15
@@ -126,7 +128,7 @@ Notes on reproduction:
 Once the runs exist under `runs_ss/`, each builder writes its figures to `paper/figures/` and its LaTeX tables to
 `paper/tables/`:
 
-    for b in heldout four plasticity cifar_cls sparse cue; do PYTHONPATH=. python paper/figures/build_$b.py; done
+    for b in heldout four plasticity cifar_cls sparse cue rvl rvl_categories rvl_kinds; do PYTHONPATH=. python paper/figures/build_$b.py; done
     PYTHONPATH=. python paper/analysis/cifar_fast.py
     PYTHONPATH=. python paper/analysis/sparse_appendix.py
 

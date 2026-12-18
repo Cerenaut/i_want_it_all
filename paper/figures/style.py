@@ -18,7 +18,10 @@ INK, INK2, MUTED, GRID, AXIS = "#0b0b0b", "#52514e", "#898781", "#e1e0d9", "#c3c
 MODELS = {
     "ltm":      ("LTM",       "#111111", "o", "--", True),
     "ltmr":     ("LTM+R",     "#8a8a8a", "o", "-",  True),
+    "ltms_nofix": ("LTM+S, no fix", "#111111", "o", ":",  False),
+    "ltms_cb":  ("LTM+S, CB only", "#111111", "o", "-.", False),
     "ltms":     ("LTM+S",     "#111111", "o", "-",  True),
+    "er_nofix": ("ER, no fix", "#1f5fbf", "s", ":",  False),
     "er":       ("ER",        "#1f5fbf", "s", "-",  True),
     "knn":      ("kNN",       "#f08a00", "D", "-",  True),
     "knn_kept": ("kNN, kept", "#f08a00", "D", "--", False),
@@ -27,6 +30,7 @@ MODELS = {
     "sdmlp":    ("SDMLP",     "#e7298a", "v", "-",  True),
     "sdmlp_kept": ("SDMLP, kept", "#e7298a", "v", "--", False),
     "rlstm":    ("RL-STM",    "#a50f15", "P", "-",  True),
+    "rlstm_nopen": ("RL-STM, -1 ignored", "#a50f15", "P", "--", False),
 }
 ORDER = list(MODELS)  # the order of rows in every table and legend
 
