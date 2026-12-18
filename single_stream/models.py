@@ -590,7 +590,7 @@ class BufferedReplayLTM(StreamModel):
             for _ in range(self.steps):
                 self._replay_step(live)
 
-    def observe_reward(self, x, reward_fn, gen):
+    def observe_reward(self, x, reward_fn, gen, force_action=None):
         """Sparse-reward task (Dave 1 Dec 2026), one sample: the action is drawn from the softmax of the LTM's output
         (`gen`); reward_fn(action) -> 1 or 0. The LTM learns only from rewarded outcomes: a rewarded sample is stored
         with its action as the label; an unrewarded one is not stored. Sleeps keep their period in exposures.
@@ -602,14 +602,15 @@ class BufferedReplayLTM(StreamModel):
         with torch.no_grad():
             self.net.eval()
             logits = self.net(x)
-        a = sample_action(logits, gen)
+        # force_action: the --reward-trace control (Dave 17 Dec 2026): another run's answer, not sampled
+        a = sample_action(logits, gen) if force_action is None else torch.tensor([force_action])
         r = reward_fn(int(a[0]))
-        if r:
+        if r > 0:  # a penalty (-1, Dave 17 Dec 2026) gives no label, so it is not learnt (like-for-like rule)
             self.buffer.write((x, a), self.novelty(logits, a))
         if self.elig is not None:
-            for xn, yn in self.elig.step(x, r, a):
+            for xn, yn in self.elig.step(x, int(r > 0), a):
                 self.buffer.write((xn, yn), self.novelty(self.predict(xn), yn))
-        self.advance(len(x), (x, a) if (self.live and r) else None)
+        self.advance(len(x), (x, a) if (self.live and r > 0) else None)
         return a, r
 
     elig = None  # an EligibilityTrace: credited samples go into the buffer (the LTM alone's pseudo-labels)
@@ -739,6 +740,47 @@ class CLSModel(StreamModel):
     def _quiet_probe(self, x, y, prev=None, window=None):
         with torch.random.fork_rng(devices=[]):
             return self._probe(x, y, prev, window)
+
+    learn_penalty = False  # the 3-way sparse-reward task: think away from an answer that earned -1
+    penalty_stop = None  # the -1 loop's target p(a) <= penalty_stop; None: 1 - stop_p, as the +1 loop (Dave 18 Dec 2026)
+
+    @torch.no_grad()
+    def _quiet_dist(self, x, prev=None):
+        """The biased output's full softmax on x (as _quiet_probe: under a forked RNG, so it changes nothing)."""
+        with torch.random.fork_rng(devices=[]):
+            return F.softmax(self.stm.episode(x, prev=prev)["logits"][-1], dim=1)[0].tolist()
+
+    def _avoid(self, x, a, prev=None):
+        """Thinking away from a wrong answer (Dave 17 Dec 2026, a -1 in the 3-way sparse-reward task): as _live, but each
+        episode is scored on q = 1 - p(a) (RLSTM.episode(avoid=a)) and the probe stops once p(a) <= penalty_stop
+        (default 1 - stop_p), or after `patience` blocks without gain, or at the cap; interleaved replay as _live.
+        With `trace` set, appends a record (kind "avoid"): the full softmax before and after, p(a) per block, the
+        repeats used and why it stopped."""
+        target = 1.0 - (self.penalty_stop if self.penalty_stop is not None else 1.0 - self.stop_p)
+        q = lambda: 1.0 - self._probe(x, a, prev)
+        q_prev = q() if self.block > 0 else None
+        flat = 0
+        rec = None
+        if self.trace is not None:
+            rec = {"kind": "avoid", "dist0": self._quiet_dist(x, prev), "blocks": [], "stop": "cap"}
+        for k in range(self.repeats):
+            if k > 0:
+                self._replay(self.interleave)
+            self.stm.episode(x, learn=True, avoid=a, prev=prev)
+            self.live_episodes += 1
+            if self.block > 0 and (k + 1) % self.block == 0 and k + 1 < self.repeats:
+                q_now = q()
+                if rec is not None:
+                    rec["blocks"].append([k + 1, 1.0 - q_now])
+                flat = flat + 1 if q_now - q_prev < self.gain_eps else 0
+                if q_now >= target or (self.patience and q_now >= 0.5 and flat >= self.patience):
+                    if rec is not None:
+                        rec["stop"] = "target" if q_now >= target else "patience"
+                    break
+                q_prev = q_now
+        if rec is not None:
+            rec.update(repeats=k + 1, dist_end=self._quiet_dist(x, prev))
+            self.trace.append(rec)
 
     def _live(self, x, y, prev=None, window=None):
         pred = None
@@ -1131,7 +1173,8 @@ class CLSModel(StreamModel):
         (one STM episode, policy mean, no learning); reward_fn(action) -> 1 or 0. Rewarded: the STM thinks on the
         sample with the action as its label (the adaptive loop of _live, with interleaved replay), and the LTM stores
         it. Unrewarded: one STM episode learnt with zero_for, the sample kept for STM replay with probability store_p,
-        and the LTM stores nothing. The LTM's sleeps and the STM resets as observe. Returns (action [1], reward)."""
+        and the LTM stores nothing. A penalty (-1, Dave 17 Dec 2026; learn_penalty): the STM thinks away from its answer
+        (_avoid), and the LTM stores nothing. The LTM's sleeps and the STM resets as observe. Returns (action [1], reward)."""
         if self.unrewarded is None:
             raise ValueError("call enable_reward_task first")
         if not self.online:
@@ -1146,13 +1189,15 @@ class CLSModel(StreamModel):
                 logits = self.stm.episode(x, prev=prev)["logits"][-1]
             a = sample_action(logits, gen)
             r = reward_fn(int(a[0]))
-            credited = self.elig.step(x, r, a) if self.elig is not None else []
-            if r:
+            credited = self.elig.step(x, int(r > 0), a) if self.elig is not None else []
+            if r > 0:
                 self._live(x, a, prev)
                 if self.trace_to in ("stm", "both"):
                     for xn, yn in credited:
                         self._live(xn, yn)  # thinks on a credited sample as on a rewarded one
-            elif self.learn_zeros:
+            elif r < 0 and self.learn_penalty:  # -1 (Dave 17 Dec 2026): think away from the wrong answer
+                self._avoid(x, a, prev)
+            elif r == 0 and self.learn_zeros:
                 self.stm.episode(x, learn=True, zero_for=a, generator=self.task_gen, prev=prev)
                 self.live_episodes += 1
                 if torch.rand(1, generator=self.task_gen).item() < self.store_p:
@@ -1162,7 +1207,7 @@ class CLSModel(StreamModel):
                 self.replay_pending -= 1
                 self._replay(1)
         before = self.ltm.updates
-        if r:
+        if r > 0:
             self.ltm.buffer.write(self.ltm._parts(x, a, prev), self.ltm.novelty(self.ltm.predict(x), a))
         if self.trace_to in ("ltm", "both"):
             for xn, yn in credited:
