@@ -131,6 +131,7 @@ Once the runs exist under `runs_ss/`, each builder writes its figures to `paper/
     for b in heldout four plasticity cifar_cls sparse cue rvl rvl_categories rvl_kinds; do PYTHONPATH=. python paper/figures/build_$b.py; done
     PYTHONPATH=. python paper/analysis/cifar_fast.py
     PYTHONPATH=. python paper/analysis/sparse_appendix.py
+    PYTHONPATH=. python paper/analysis/rewards_motivation.py
 
 ## Citation
 
