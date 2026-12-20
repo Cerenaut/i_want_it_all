@@ -10,7 +10,7 @@ from single_stream.score import four_task, POINTS
 # (protection_presented), labelled simply Protection; outputs four_v2*.pdf / .tex
 V2 = "--v1" not in sys.argv  # the paper: the rerun with Protection over presented classes (pass --v1 for the first round)
 ROOT = "runs_ss/mnist_final/four_v2" if V2 else "runs_ss/mnist_final/four"
-TAG = "four_v2" if V2 else "four"
+TAG = "four" if V2 else "four_v1"  # the paper includes four_* (the rerun); the first round writes four_v1_*
 RUNS = {"ltm": "ladder1", "ltmr": "ladder2", "ltms": "ltm", "er": "er", "knn": "knn_reset", "knn_kept": "knn_keep",
         "fly": "fly_reset", "fly_kept": "fly_keep", "sdmlp": "sdmlp_reset", "sdmlp_kept": "sdmlp_keep", "rlstm": "rl_il0"}
 COND = [("lp", 512, "Label permutation, $c$ = 512"), ("lp", 128, "Label permutation, $c$ = 128"),
