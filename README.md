@@ -17,7 +17,7 @@ setting:
 - protection of existing knowledge;
 - recovery after change;
 - lifelong plasticity over hundreds of tasks;
-- learning from sparse reward;
+- learning from rewards rather than supervised labels;
 - credit assignment across a delay.
 
 Every model sees each sample once, in order, and is blind to the stream's phase structure. Performance is measured
