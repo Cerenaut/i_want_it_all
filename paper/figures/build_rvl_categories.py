@@ -14,7 +14,7 @@ from style import setup, MODELS, INK2, MUTED
 from single_stream import cifar
 
 R = "runs_ss/cifar"
-DIRS = (f"{R}/tri_dense", f"{R}/tri_dense2")  # round 1 (dev, eval A) and round 2 (eval B and the two new triples)
+DIRS = (f"{R}/tri_dense", f"{R}/tri_dense2", f"{R}/tri_dense3")  # tri_dense3: the heads (Dave 24 Dec 2026)  # round 1 (dev, eval A) and round 2 (eval B and the two new triples)
 
 
 def run_dir(tag, cond, m, s):
@@ -115,8 +115,8 @@ for i, k in enumerate(KINDS):
 for j, t in enumerate(("Memorisation (shown images)", "Generalisation (unseen test images)",
                        "Live answers (k-th presentation; rewards only)")):
     ax[0, j].set_title(t, fontsize=9); ax[-1, j].set_xlabel("n-th exposure of the class in its introduction phase")
-ax[0, 1].legend(fontsize=6.5, loc="lower right")
-fig.suptitle(f"Rewards vs labels, 3-way, by kind of new class ({', '.join(TAGS)}; dotted grey: chance)", color=INK2, fontsize=10)
+ax[0, 1].legend(fontsize=6.5, loc="lower right", frameon=True, framealpha=1.0, facecolor="white", edgecolor="#c3c2b7")  # opaque over the grid
+# no suptitle: the paper caption describes the figure (Dave 24 Dec 2026)
 fig.tight_layout(); fig.savefig(OUT + ".png", dpi=140)
 fig.savefig(OUT + ".pdf")  # for the paper
 # the numbers quoted in the text: n = 64 (Mem., Gen.) and the last live bin (k = 129-256)

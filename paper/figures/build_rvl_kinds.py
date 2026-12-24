@@ -18,10 +18,14 @@ H = os.path.dirname(os.path.abspath(__file__))
 src = open(f"{H}/build_rvl_categories.py").read().split("setup()\ncat = categories()")[0]
 ns = {"__file__": f"{H}/build_rvl_categories.py"}; exec(src, ns)
 cat, rd = ns["categories"](), ns["run_dir"]
-COND = [("labels", "ltm", r"\LTMS, labels"), ("labels", "er", r"\ER, labels"), ("labels", "rl", r"\RLSTM, labels"),
+COND = [("labels", "ltm", r"\LTMS, labels"), ("labels", "er", r"\ER, labels"),
+        ("labels", "knn", r"\KNN, labels"), ("labels", "fly", r"\FLY, labels"), ("labels", "sdmlp", r"\SDM, labels"),
+        ("labels", "rl", r"\RLSTM, labels"),
         ("dense", "ltm", r"\LTMS, rewards"), ("dense", "er", r"\ER, rewards"),
+        ("dense", "knn", r"\KNN, rewards"), ("dense", "fly", r"\FLY, rewards"), ("dense", "sdmlp", r"\SDM, rewards"),
         ("dense", "rl_nopen", r"\RLSTM, rewards, $-1$ ignored"), ("dense", "rl", r"\RLSTM, rewards")]
 KINDS = ("transfer", "ambiguous", "remap")
+N_LAB = sum(1 for c in COND if c[0] == "labels")
 
 
 def scores(cond, m, inst):
@@ -60,11 +64,11 @@ for kind in KINDS:
         v = np.array([scores(cond, m, i) for i in insts])
         rows.append((lab, np.nanmean(v[:, 0]), np.nanmean(v[:, 1]), np.nanmean(v[:, 2]), np.nanmean(v[:, 3]),
                      np.nanmean(v[:, 4]) if cond == "dense" else None))
-    best = [max(r[j] for r in rows[3:]) for j in (1, 2, 3, 4, 5)]
+    best = [max(r[j] for r in rows[N_LAB:]) for j in (1, 2, 3, 4, 5)]
     for i, (lab, g, e, r, pr, lv) in enumerate(rows):
-        if i == 3:
+        if i == N_LAB:
             L.append(r"\cmidrule(lr){1-6}")
-        b = lambda x, j, f: (r"\textbf{" + f % x + "}") if i >= 3 and abs(x - best[j]) < 1e-9 else f % x
+        b = lambda x, j, f: (r"\textbf{" + f % x + "}") if i >= N_LAB and abs(x - best[j]) < 1e-9 else f % x
         L.append(f"{lab} & {b(g, 0, '%+.2f')} & {b(e, 1, '%.2f')} & {b(r, 2, '%.2f')} & {b(pr, 3, '%.2f')} & " +
                  ("--" if lv is None else b(lv, 4, '%.2f')) + r" \\")
         txt.append(f"  {lab.replace(chr(92), ''):32s} {g:+.2f}   {e:.2f}   {r:.2f}   {pr:.2f}   " + ("--" if lv is None else f"{lv:.2f}"))
